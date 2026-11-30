@@ -1,0 +1,1593 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laboratorio de Contraseñas con zxcvbn + Diccionario Español/UNAM</title>
+    <!-- Tailwind CSS vía CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome para iconos -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Inter y Fira Code -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Motor zxcvbn vía CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/zxcvbn/4.4.2/zxcvbn.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['Fira Code', 'monospace'],
+                    },
+                    colors: {
+                        unam: {
+                            navy: '#002456',
+                            blue: '#003876',
+                            gold: '#D59F0F',
+                            goldLight: '#F3D27A',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col font-sans antialiased selection:bg-unam-gold/30">
+
+    <!-- 1. AVISO SUPERIOR DISCRETO DE PRIVACIDAD -->
+    <div class="bg-slate-950 text-slate-300 border-b border-unam-gold/30 px-4 py-2 text-xs sm:text-sm">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-center sm:text-left">
+                <i class="fa-solid fa-shield-halved text-unam-gold shrink-0"></i>
+                <span>
+                    Procesamiento 100% local en tu navegador. <strong class="text-white">Regla de oro:</strong> nunca escribas contraseñas reales o institucionales; usa únicamente ejemplos.
+                </span>
+            </div>
+            <!-- Indicador visual del estado del motor -->
+            <div id="engineStatusBadge" class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 shrink-0">
+                <span id="engineStatusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                <span id="engineStatusText">Verificando motor...</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. ENCABEZADO INSTITUCIONAL UNAM -->
+    <header class="bg-gradient-to-r from-unam-navy via-unam-blue to-slate-900 text-white shadow-lg border-b-4 border-unam-gold">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+                <div class="bg-white/10 border border-unam-gold/40 p-3.5 rounded-2xl shadow-inner backdrop-blur-sm shrink-0">
+                    <i class="fa-solid fa-key text-2xl sm:text-3xl text-unam-gold"></i>
+                </div>
+                <div>
+                    <p class="text-[11px] sm:text-xs font-bold uppercase tracking-widest text-unam-goldLight mb-0.5">
+                        UNAM • Taller Prácticas sobre Seguridad Informática (Sesión 5)
+                    </p>
+                    <h1 class="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight leading-tight">
+                        Laboratorio de Contraseñas con <span class="font-mono text-unam-gold">zxcvbn</span> + Diccionario Español/UNAM
+                    </h1>
+                </div>
+            </div>
+            <div class="hidden lg:flex items-center gap-2 text-xs bg-white/10 px-4 py-2 rounded-xl border border-white/15 shrink-0">
+                <i class="fa-solid fa-users text-unam-gold"></i>
+                <span>Audiencia Mixta: <strong>Administrativos</strong> + <strong>TI</strong></span>
+            </div>
+        </div>
+    </header>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+        <!-- 3. PANEL DE ENTRADA, PRESETS Y RESULTADOS -->
+        <section class="bg-white rounded-2xl shadow-md border border-slate-200 p-5 sm:p-7 space-y-6">
+
+            <!-- Campo principal de contraseña -->
+            <div>
+                <div class="flex items-center justify-between mb-2">
+                    <label for="passwordInput" class="block text-sm font-bold text-slate-700">
+                        Ingresa una contraseña de ejemplo o selecciona un caso de demostración:
+                    </label>
+                    <span id="charCount" class="text-xs font-mono font-semibold text-slate-500 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg">
+                        0 caracteres
+                    </span>
+                </div>
+
+                <div class="relative flex items-center">
+                    <div class="absolute left-4 text-slate-400 pointer-events-none">
+                        <i class="fa-solid fa-lock text-lg"></i>
+                    </div>
+                    <input
+                        type="password"
+                        id="passwordInput"
+                        autocomplete="off"
+                        spellcheck="false"
+                        placeholder="Escribe una contraseña de prueba aquí..."
+                        class="w-full pl-12 pr-24 py-4 text-lg sm:text-xl font-mono bg-slate-50 border-2 border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-4 focus:ring-unam-blue/15 focus:border-unam-blue transition-all placeholder-slate-400"
+                    >
+                    <div class="absolute right-3 flex items-center gap-1">
+                        <button
+                            id="clearBtn"
+                            type="button"
+                            title="Limpiar campo"
+                            aria-label="Limpiar contraseña"
+                            class="hidden p-2.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                        >
+                            <i class="fa-solid fa-xmark text-lg"></i>
+                        </button>
+                        <button
+                            id="toggleVisibilityBtn"
+                            type="button"
+                            title="Mostrar u ocultar contraseña"
+                            aria-label="Mostrar u ocultar contraseña"
+                            class="p-2.5 text-slate-500 hover:text-unam-blue hover:bg-blue-50 rounded-lg transition-colors"
+                        >
+                            <i id="eyeIcon" class="fa-solid fa-eye text-lg"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Botones de demostración en vivo (Presets) -->
+            <div>
+                <p class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5 flex items-center gap-1.5">
+                    <i class="fa-solid fa-chalkboard-user text-unam-gold"></i>
+                    Demostración en vivo (clic para cargar y mostrar en pantalla):
+                </p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                    <button type="button" onclick="loadExample('123456')" class="text-left p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-rose-50 hover:border-rose-300 transition-all group">
+                        <span class="font-mono font-bold text-slate-800 group-hover:text-rose-700 block text-sm truncate">123456</span>
+                        <span class="text-[11px] text-slate-500 font-medium">Obvia / Top 10</span>
+                    </button>
+                    <button type="button" onclick="loadExample('P@ssw0rd2026!')" class="text-left p-3 rounded-xl border border-amber-200 bg-amber-50/60 hover:bg-amber-100 hover:border-amber-400 transition-all group">
+                        <span class="font-mono font-bold text-slate-800 group-hover:text-amber-900 block text-sm truncate">P@ssw0rd2026!</span>
+                        <span class="text-[11px] text-amber-800 font-semibold">Trampa Regex</span>
+                    </button>
+                    <button type="button" onclick="loadExample('Unam_Dgp2026!')" class="text-left p-3 rounded-xl border border-blue-200 bg-blue-50/60 hover:bg-blue-100 hover:border-unam-blue transition-all group">
+                        <span class="font-mono font-bold text-unam-navy block text-sm truncate">Unam_Dgp2026!</span>
+                        <span class="text-[11px] text-unam-blue font-semibold">Contexto UNAM</span>
+                    </button>
+                    <button type="button" onclick="loadExample('Murcielago2026!')" class="text-left p-3 rounded-xl border border-purple-200 bg-purple-50/60 hover:bg-purple-100 hover:border-purple-400 transition-all group">
+                        <span class="font-mono font-bold text-slate-800 group-hover:text-purple-900 block text-sm truncate">Murcielago2026!</span>
+                        <span class="text-[11px] text-purple-800 font-semibold">Sesgo Español</span>
+                    </button>
+                    <button type="button" onclick="loadExample('perro-cafetera-nube-relampago')" class="text-left p-3 rounded-xl border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100 hover:border-emerald-400 transition-all group">
+                        <span class="font-mono font-bold text-slate-800 group-hover:text-emerald-900 block text-sm truncate">perro-cafetera-nube-relampago</span>
+                        <span class="text-[11px] text-emerald-800 font-semibold">Passphrase 4 palabras</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 4. MÓDULO DESTACADO: DICCIONARIO CONTEXTUAL (ESPAÑOL + UNAM) -->
+            <div class="rounded-2xl border-2 border-unam-blue/25 bg-gradient-to-br from-blue-50/70 via-white to-amber-50/40 p-4 sm:p-5 space-y-4">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div class="flex items-start gap-3">
+                        <div class="w-11 h-11 rounded-xl bg-unam-navy text-unam-gold flex items-center justify-center shrink-0 shadow-sm">
+                            <i class="fa-solid fa-book-atlas text-lg"></i>
+                        </div>
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h2 class="text-base sm:text-lg font-extrabold text-unam-navy">
+                                    Diccionario Contextual (Español + UNAM)
+                                </h2>
+                                <span id="dictWordCountBadge" class="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-unam-navy/10 text-unam-navy border border-unam-navy/20">
+                                    0 términos
+                                </span>
+                            </div>
+                            <p class="text-xs sm:text-sm text-slate-600 mt-0.5">
+                                Inyecta palabras en español y términos institucionales vía <code class="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 text-unam-blue">user_inputs</code> para corregir el sesgo en inglés de zxcvbn.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Controles: Toggle prominente + Botón ver/editar -->
+                    <div class="flex flex-wrap items-center gap-3 shrink-0">
+                        <!-- Toggle Switch Prominente -->
+                        <label for="contextDictToggle" class="inline-flex items-center gap-3 cursor-pointer bg-white px-4 py-2.5 rounded-xl border-2 border-slate-200 shadow-sm hover:border-unam-blue transition-colors select-none">
+                            <span id="toggleStateLabel" class="text-xs sm:text-sm font-extrabold text-emerald-700 uppercase tracking-wide">
+                                Activado
+                            </span>
+                            <div class="relative">
+                                <input type="checkbox" id="contextDictToggle" class="sr-only peer" checked>
+                                <div class="w-12 h-6 bg-slate-300 rounded-full peer peer-checked:bg-unam-blue transition-colors"></div>
+                                <div class="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform peer-checked:translate-x-6"></div>
+                            </div>
+                        </label>
+
+                        <!-- Botón desplegable para editar diccionario -->
+                        <button
+                            type="button"
+                            id="toggleDictEditorBtn"
+                            onclick="toggleDictEditor()"
+                            class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-bold transition-colors flex items-center gap-2 shadow-sm"
+                        >
+                            <i class="fa-solid fa-sliders text-unam-blue"></i>
+                            <span>Ver / Editar</span>
+                            <i id="dictEditorChevron" class="fa-solid fa-chevron-down text-xs transition-transform"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- BARRA COMPARATIVA EN VIVO: SIN vs. CON DICCIONARIO CONTEXTUAL -->
+                <div id="liveComparisonBar" class="hidden rounded-xl bg-slate-900 text-white p-4 border border-unam-gold/50 shadow-md">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 border-b border-slate-700/80">
+                        <div class="flex items-center gap-2 text-xs sm:text-sm font-bold text-unam-gold">
+                            <i class="fa-solid fa-bolt"></i>
+                            <span>Impacto en vivo del Diccionario Español/UNAM detectado en esta contraseña</span>
+                        </div>
+                        <span id="comparisonImpactBadge" class="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40">
+                            Comparativa activa
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <!-- Lado A: SIN Diccionario Contextual -->
+                        <div id="compWithoutBox" class="rounded-xl p-3.5 bg-slate-800/80 border border-slate-700 transition-all">
+                            <div class="flex items-center justify-between gap-2 mb-1.5">
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                    SIN diccionario (zxcvbn inglés)
+                                </span>
+                                <span id="compWithoutScore" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-700 text-white">
+                                    —
+                                </span>
+                            </div>
+                            <div class="flex items-baseline justify-between gap-2">
+                                <span class="text-xs text-slate-400">Descifrado (hash lento):</span>
+                                <span id="compWithoutTime" class="font-mono font-bold text-sm sm:text-base text-slate-100">—</span>
+                            </div>
+                        </div>
+
+                        <!-- Lado B: CON Diccionario Contextual -->
+                        <div id="compWithBox" class="rounded-xl p-3.5 bg-unam-navy/80 border-2 border-unam-gold/70 transition-all">
+                            <div class="flex items-center justify-between gap-2 mb-1.5">
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-unam-goldLight">
+                                    CON diccionario (Español + UNAM)
+                                </span>
+                                <span id="compWithScore" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/20 text-rose-200 border border-rose-400/40">
+                                    —
+                                </span>
+                            </div>
+                            <div class="flex items-baseline justify-between gap-2">
+                                <span class="text-xs text-blue-200">Descifrado (hash lento):</span>
+                                <span id="compWithTime" class="font-mono font-bold text-sm sm:text-base text-unam-gold">—</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PANEL DESPLEGABLE PARA VER Y EDITAR EL DICCIONARIO EN VIVO -->
+                <div id="dictEditorPanel" class="hidden pt-3 border-t border-slate-200 space-y-4">
+                    <!-- Formulario para agregar nuevas palabras en clase -->
+                    <form id="addWordForm" onsubmit="handleAddCustomWord(event)" class="flex flex-col sm:flex-row gap-2.5">
+                        <div class="relative flex-grow">
+                            <i class="fa-solid fa-plus-circle absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                            <input
+                                type="text"
+                                id="newWordInput"
+                                placeholder="Agrega una palabra en vivo (ej. nombre de dependencia, mascota, apellido)..."
+                                class="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-unam-blue focus:border-unam-blue"
+                            >
+                        </div>
+                        <select id="newWordCategory" class="px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-xl font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-unam-blue">
+                            <option value="custom">Personalizada (Clase)</option>
+                            <option value="unam">Términos UNAM</option>
+                            <option value="es">Español común</option>
+                        </select>
+                        <button type="submit" class="px-5 py-2.5 rounded-xl bg-unam-navy hover:bg-unam-blue text-white text-sm font-bold transition-colors shadow-sm shrink-0">
+                            Agregar término
+                        </button>
+                    </form>
+
+                    <!-- Categorías de chips -->
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                        <!-- Categoría 1: Personalizadas en clase -->
+                        <div class="bg-white rounded-xl border border-amber-200 p-3.5">
+                            <div class="flex items-center justify-between mb-2">
+                                <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-800 flex items-center gap-1.5">
+                                    <i class="fa-solid fa-star text-unam-gold"></i> Agregadas en clase
+                                </h3>
+                                <span id="count-custom" class="text-[11px] font-mono text-amber-700 font-bold">0</span>
+                            </div>
+                            <div id="chips-custom" class="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto"></div>
+                        </div>
+
+                        <!-- Categoría 2: Términos UNAM -->
+                        <div class="bg-white rounded-xl border border-blue-200 p-3.5">
+                            <div class="flex items-center justify-between mb-2">
+                                <h3 class="text-xs font-extrabold uppercase tracking-wider text-unam-navy flex items-center gap-1.5">
+                                    <i class="fa-solid fa-building-columns text-unam-blue"></i> Términos UNAM
+                                </h3>
+                                <span id="count-unam" class="text-[11px] font-mono text-unam-blue font-bold">0</span>
+                            </div>
+                            <div id="chips-unam" class="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto"></div>
+                        </div>
+
+                        <!-- Categoría 3: Español común -->
+                        <div class="bg-white rounded-xl border border-purple-200 p-3.5">
+                            <div class="flex items-center justify-between mb-2">
+                                <h3 class="text-xs font-extrabold uppercase tracking-wider text-purple-900 flex items-center gap-1.5">
+                                    <i class="fa-solid fa-language text-purple-600"></i> Español común
+                                </h3>
+                                <span id="count-es" class="text-[11px] font-mono text-purple-700 font-bold">0</span>
+                            </div>
+                            <div id="chips-es" class="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto"></div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between text-[11px] text-slate-500">
+                        <span>Nota: Al evaluar se normalizan automáticamente las versiones con y sin acento.</span>
+                        <button type="button" onclick="resetDictionary()" class="text-unam-blue hover:underline font-semibold">
+                            <i class="fa-solid fa-rotate-left mr-1"></i>Restaurar diccionario original
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. PANEL DE RESULTADOS: BARRA ANIMADA (0-4) + TIEMPO DE DESCIFRADO -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 pt-2 border-t border-slate-100">
+                <!-- Barra de progreso animada -->
+                <div class="lg:col-span-6 bg-slate-50 rounded-2xl p-5 border border-slate-200 flex flex-col justify-center">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Fortaleza de la contraseña</span>
+                        <span id="strengthBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-600">
+                            Sin evaluar
+                        </span>
+                    </div>
+
+                    <!-- Barra continua animada + marcas -->
+                    <div class="w-full h-4 bg-slate-200 rounded-full overflow-hidden shadow-inner mb-2.5">
+                        <div id="strengthBar" class="h-full w-0 rounded-full transition-all duration-500 ease-out bg-slate-400"></div>
+                    </div>
+
+                    <div class="grid grid-cols-5 text-[11px] text-slate-400 font-semibold text-center">
+                        <span>0: Muy débil</span>
+                        <span>1: Débil</span>
+                        <span>2: Regular</span>
+                        <span>3: Buena</span>
+                        <span>4: Muy fuerte</span>
+                    </div>
+                </div>
+
+                <!-- Tarjeta de Tiempo Estimado de Descifrado -->
+                <div class="lg:col-span-6 bg-gradient-to-br from-unam-navy via-slate-900 to-slate-950 text-white rounded-2xl p-5 shadow-inner flex flex-col justify-between border border-slate-800">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <p class="text-xs font-bold uppercase tracking-wider text-unam-gold flex items-center gap-1.5">
+                                <i class="fa-regular fa-clock"></i>
+                                Tiempo estimado de descifrado
+                            </p>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Ataque offline con hash lento (bcrypt/Argon2 • 10⁴/seg)</p>
+                        </div>
+                        <span id="activeModeTag" class="text-[10px] font-mono bg-unam-gold/20 text-unam-goldLight px-2.5 py-1 rounded-lg border border-unam-gold/30 shrink-0">
+                            Con Diccionario ES/UNAM
+                        </span>
+                    </div>
+
+                    <div id="crackTimePrimary" class="text-2xl sm:text-3xl font-extrabold text-white my-2 tracking-tight">
+                        —
+                    </div>
+
+                    <div class="pt-2.5 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs">
+                        <span class="text-slate-300 flex items-center gap-1.5">
+                            <i class="fa-solid fa-microchip text-amber-400"></i>
+                            Ataque offline hash rápido con GPU (10¹⁰/seg):
+                        </span>
+                        <span id="crackTimeGpu" class="font-mono font-bold text-amber-300">
+                            —
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 6. RETROALIMENTACIÓN DUAL (2 COLUMNAS RESPONSIVE) -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+
+            <!-- COLUMNA IZQUIERDA: PERFIL ADMINISTRATIVO -->
+            <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden flex flex-col h-full">
+                <div class="bg-gradient-to-r from-teal-700 to-emerald-700 text-white px-6 py-4 flex items-center gap-3">
+                    <div class="bg-white/15 p-2.5 rounded-xl">
+                        <i class="fa-solid fa-user-tie text-xl text-teal-100"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-lg font-bold">Perfil Administrativo</h2>
+                        <p class="text-xs text-teal-100">Explicación clara y práctica para proteger tus cuentas</p>
+                    </div>
+                </div>
+
+                <div class="p-6 space-y-5 flex-grow">
+                    <!-- Explicación cotidiana -->
+                    <div class="bg-teal-50 border-l-4 border-teal-600 p-4 rounded-r-xl text-sm text-slate-700 leading-relaxed">
+                        <p class="font-bold text-teal-900 mb-1">Diagnóstico en lenguaje cotidiano</p>
+                        <p id="adminSummaryText">
+                            Escribe una contraseña de ejemplo o haz clic en los botones superiores para conocer su nivel real de protección.
+                        </p>
+                    </div>
+
+                    <!-- Alerta específica si se detectó palabra de Español/UNAM -->
+                    <div id="adminContextAlert" class="hidden bg-purple-50 border-2 border-purple-300 rounded-xl p-4 text-sm text-purple-950">
+                        <div class="flex items-start gap-3">
+                            <i class="fa-solid fa-triangle-exclamation text-purple-600 text-lg mt-0.5 shrink-0"></i>
+                            <div>
+                                <p class="font-bold text-purple-900 mb-1">¡Se detectó un término común en español o de la UNAM!</p>
+                                <p id="adminContextAlertText" class="text-xs sm:text-sm text-purple-800 leading-relaxed"></p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Advertencias y Sugerencias de zxcvbn en Español -->
+                    <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5 flex items-center gap-1.5">
+                            <i class="fa-solid fa-lightbulb text-amber-500"></i>
+                            Alertas y consejos personalizados
+                        </h3>
+                        <div id="adminAlertsContainer" class="space-y-2.5 text-sm">
+                            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-500 italic">
+                                Esperando una contraseña de prueba...
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Checklist visual de buenas prácticas -->
+                    <div class="pt-4 border-t border-slate-100">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+                            Checklist de buenas prácticas
+                        </h3>
+                        <ul class="space-y-2.5 text-sm">
+                            <li id="bp-length" class="flex items-start gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200 transition-colors">
+                                <i class="fa-regular fa-circle text-slate-400 mt-0.5 shrink-0"></i>
+                                <div>
+                                    <span class="font-semibold text-slate-800 block">14 o más caracteres</span>
+                                    <span class="text-xs text-slate-500">La longitud es el factor que más frena a los atacantes.</span>
+                                </div>
+                            </li>
+                            <li id="bp-nodata" class="flex items-start gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200 transition-colors">
+                                <i class="fa-regular fa-circle text-slate-400 mt-0.5 shrink-0"></i>
+                                <div>
+                                    <span class="font-semibold text-slate-800 block">Sin datos personales ni institucionales</span>
+                                    <span class="text-xs text-slate-500">Evita siglas (UNAM, DGP), años (2026), fechas o nombres propios.</span>
+                                </div>
+                            </li>
+                            <li id="bp-phrase" class="flex items-start gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200 transition-colors">
+                                <i class="fa-regular fa-circle text-slate-400 mt-0.5 shrink-0"></i>
+                                <div>
+                                    <span class="font-semibold text-slate-800 block">Uso de frases aleatorias (Passphrase) o gestor</span>
+                                    <span class="text-xs text-slate-500">Combina 4 palabras inconexas y poco comunes, o genera claves con Bitwarden.</span>
+                                </div>
+                            </li>
+                            <li id="bp-unique" class="flex items-start gap-3 p-2.5 rounded-xl bg-blue-50/70 border border-blue-200 transition-colors">
+                                <i class="fa-solid fa-circle-info text-unam-blue mt-0.5 shrink-0"></i>
+                                <div>
+                                    <span class="font-semibold text-unam-navy block">Única por cada cuenta (regla manual)</span>
+                                    <span class="text-xs text-slate-600">No uses tu clave del correo universitario en redes sociales ni bancos.</span>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- COLUMNA DERECHA: PERFIL TI (DASHBOARD TÉCNICO) -->
+            <div class="bg-slate-900 text-slate-200 rounded-2xl shadow-md border border-slate-700 overflow-hidden flex flex-col h-full">
+                <div class="bg-slate-950 border-b border-slate-800 px-6 py-4 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="bg-unam-gold/15 border border-unam-gold/40 p-2.5 rounded-xl">
+                            <i class="fa-solid fa-terminal text-xl text-unam-gold"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-lg font-bold text-white">Perfil TI (Análisis Técnico)</h2>
+                            <p class="text-xs text-slate-400">Radiografía <span class="font-mono text-cyan-300">zxcvbn</span> + Políticas <span class="font-mono text-emerald-300">zmprov</span></p>
+                        </div>
+                    </div>
+                    <div class="hidden sm:flex items-center gap-1.5" aria-hidden="true">
+                        <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                    </div>
+                </div>
+
+                <div class="p-6 space-y-5 flex-grow">
+                    <!-- Alerta especial: Trampa de Regex -->
+                    <div id="regexTrapAlert" class="hidden bg-amber-500/15 border border-amber-400/60 rounded-xl p-4 text-xs sm:text-sm text-amber-100">
+                        <div class="flex items-start gap-3">
+                            <i class="fa-solid fa-triangle-exclamation text-amber-400 text-lg mt-0.5 shrink-0"></i>
+                            <div>
+                                <p class="font-bold text-amber-300 mb-1">
+                                    ¡Trampa de Regex! Cumple reglas tradicionales pero es débil (score ≤ 2)
+                                </p>
+                                <p class="text-amber-100/90 leading-relaxed">
+                                    Aprueba longitud ≥ 8, mayúsculas, minúsculas, números y símbolos, pero <span class="font-mono">zxcvbn</span> detecta patrones predecibles. Confirma por qué NIST SP 800-63B prioriza longitud y listas negras sobre complejidad rígida.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Métricas exactas: score, guesses, guesses_log10 -->
+                    <div class="grid grid-cols-3 gap-3">
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+                            <p class="text-[11px] text-slate-400 uppercase font-semibold">score (0–4)</p>
+                            <p id="tiScore" class="text-xl font-mono font-bold text-white mt-0.5">—</p>
+                        </div>
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+                            <p class="text-[11px] text-slate-400 uppercase font-semibold">guesses</p>
+                            <p id="tiGuesses" class="text-base sm:text-lg font-mono font-bold text-emerald-300 mt-1 truncate">—</p>
+                        </div>
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+                            <p class="text-[11px] text-slate-400 uppercase font-semibold">guesses_log10</p>
+                            <p id="tiLog10" class="text-xl font-mono font-bold text-cyan-300 mt-0.5">—</p>
+                        </div>
+                    </div>
+
+                    <!-- Radiografía de patrones detectados (result.sequence) -->
+                    <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
+                            <i class="fa-solid fa-magnifying-glass-chart text-cyan-400"></i>
+                            Radiografía de patrones (<span class="font-mono lowercase">result.sequence</span>)
+                        </h3>
+                        <div id="patternsContainer" class="flex flex-wrap gap-2 bg-slate-950/70 border border-slate-800 rounded-xl p-3 min-h-[54px] items-center">
+                            <span class="text-xs font-mono text-slate-500">Sin fragmentos analizados aún...</span>
+                        </div>
+                    </div>
+
+                    <!-- Tabla de los 4 escenarios de ataque -->
+                    <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
+                            <i class="fa-solid fa-stopwatch text-cyan-400"></i>
+                            4 Escenarios de ataque de zxcvbn
+                        </h3>
+                        <div class="overflow-x-auto rounded-xl border border-slate-800">
+                            <table class="w-full text-xs text-left">
+                                <thead class="bg-slate-800/90 text-slate-300 uppercase text-[10px]">
+                                    <tr>
+                                        <th class="px-3 py-2">Escenario</th>
+                                        <th class="px-3 py-2">Velocidad</th>
+                                        <th class="px-3 py-2 text-right">Tiempo estimado</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-800 bg-slate-950/60 font-mono">
+                                    <tr>
+                                        <td class="px-3 py-2 font-sans text-slate-300">Online con límite</td>
+                                        <td class="px-3 py-2 text-slate-400">100 / h</td>
+                                        <td id="ct-online-throttled" class="px-3 py-2 text-right text-slate-200">—</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="px-3 py-2 font-sans text-slate-300">Online sin límite</td>
+                                        <td class="px-3 py-2 text-slate-400">10 / s</td>
+                                        <td id="ct-online-unthrottled" class="px-3 py-2 text-right text-slate-200">—</td>
+                                    </tr>
+                                    <tr class="bg-unam-navy/40">
+                                        <td class="px-3 py-2 font-sans font-semibold text-cyan-300">Offline hash lento</td>
+                                        <td class="px-3 py-2 text-cyan-200/80">10⁴ / s</td>
+                                        <td id="ct-offline-slow" class="px-3 py-2 text-right font-bold text-cyan-300">—</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="px-3 py-2 font-sans text-slate-300">Offline hash rápido (GPU)</td>
+                                        <td class="px-3 py-2 text-slate-400">10¹⁰ / s</td>
+                                        <td id="ct-offline-fast" class="px-3 py-2 text-right text-amber-300">—</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Generador dinámico de políticas zmprov (Zimbra / Carbonio) -->
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                                <i class="fa-solid fa-server text-emerald-400"></i>
+                                Políticas Zimbra / Carbonio (<span class="font-mono lowercase">zmprov</span>)
+                            </h3>
+                            <button
+                                type="button"
+                                onclick="copyZmprovCommands()"
+                                class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors flex items-center gap-1.5"
+                            >
+                                <i class="fa-regular fa-copy text-unam-gold"></i>
+                                <span>Copiar</span>
+                            </button>
+                        </div>
+
+                        <!-- Requisitos COS -->
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 mb-2.5 text-[11px] font-mono">
+                            <div id="cos-len" class="px-2 py-1 rounded bg-slate-800/70 text-slate-400 border border-slate-700/80">○ Long ≥ 12</div>
+                            <div id="cos-upper" class="px-2 py-1 rounded bg-slate-800/70 text-slate-400 border border-slate-700/80">○ Mayús ≥ 1</div>
+                            <div id="cos-lower" class="px-2 py-1 rounded bg-slate-800/70 text-slate-400 border border-slate-700/80">○ Minús ≥ 1</div>
+                            <div id="cos-num" class="px-2 py-1 rounded bg-slate-800/70 text-slate-400 border border-slate-700/80">○ Núm ≥ 1</div>
+                            <div id="cos-sym" class="px-2 py-1 rounded bg-slate-800/70 text-slate-400 border border-slate-700/80">○ Símb ≥ 1</div>
+                            <div id="cos-ctx" class="px-2 py-1 rounded bg-slate-800/70 text-slate-400 border border-slate-700/80">○ Sin ES/UNAM</div>
+                        </div>
+
+                        <pre id="zmprovTerminal" class="bg-black/80 border border-slate-700 rounded-xl p-3.5 text-xs font-mono text-emerald-300 overflow-x-auto leading-relaxed whitespace-pre-wrap"># Esperando contraseña para generar directivas zmprov...</pre>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- 7. SECCIÓN INFERIOR COLAPSABLE ESTILO BITWARDEN: TRADICIONALES VS PASSPHRASES -->
+        <section class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+            <button
+                type="button"
+                id="toggleCompareBtn"
+                onclick="toggleCompareSection()"
+                class="w-full px-6 py-4 bg-slate-50 hover:bg-slate-100 transition-colors flex items-center justify-between text-left border-b border-slate-200"
+                aria-expanded="true"
+            >
+                <div class="flex items-center gap-3">
+                    <div class="bg-unam-navy/10 text-unam-navy p-2.5 rounded-xl">
+                        <i class="fa-solid fa-scale-balanced text-lg"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-800">
+                            Comparativa: Contraseñas Tradicionales vs. Passphrases
+                        </h2>
+                        <p class="text-xs text-slate-500">
+                            Alterna entre enfoques y haz clic en cualquier ejemplo para evaluarlo arriba al instante
+                        </p>
+                    </div>
+                </div>
+                <i id="compareChevron" class="fa-solid fa-chevron-up text-slate-400 transition-transform duration-300"></i>
+            </button>
+
+            <div id="compareBody" class="p-6 space-y-5">
+                <!-- Pestañas -->
+                <div class="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200">
+                    <button
+                        type="button"
+                        id="tabTraditional"
+                        onclick="switchCompareTab('traditional')"
+                        class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all bg-white text-unam-navy shadow-sm"
+                    >
+                        <i class="fa-solid fa-hashtag mr-1.5 text-unam-gold"></i> Contraseñas Tradicionales
+                    </button>
+                    <button
+                        type="button"
+                        id="tabPassphrase"
+                        onclick="switchCompareTab('passphrase')"
+                        class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900"
+                    >
+                        <i class="fa-solid fa-quote-left mr-1.5 text-unam-gold"></i> Passphrases (Frases de contraseña)
+                    </button>
+                </div>
+
+                <!-- Panel Tradicionales -->
+                <div id="panelTraditional" class="space-y-4">
+                    <p class="text-sm text-slate-600">
+                        Las contraseñas cortas con símbolos obligatorios suelen llevar a patrones predecibles (como siglas institucionales + año). Solo alcanzan alta seguridad cuando son largas y generadas de forma totalmente aleatoria mediante un gestor.
+                    </p>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="border border-rose-200 bg-rose-50/50 rounded-xl p-4 flex flex-col justify-between">
+                            <div>
+                                <span class="text-[11px] font-bold uppercase text-rose-700 bg-rose-100 px-2 py-0.5 rounded-full">Contexto UNAM</span>
+                                <p class="font-mono font-bold text-slate-900 text-base mt-2">Unam_Dgp2026!</p>
+                                <p class="text-xs text-slate-600 mt-1">13 caracteres con todos los tipos, pero vulnerable al incluir siglas de la dependencia y el año.</p>
+                            </div>
+                            <div class="mt-4 pt-3 border-t border-rose-200/70 flex items-center justify-between">
+                                <span class="text-xs font-semibold text-rose-700"><i class="fa-regular fa-clock mr-1"></i>Cae con diccionario UNAM</span>
+                                <button type="button" onclick="loadExample('Unam_Dgp2026!', true)" class="text-xs font-bold text-unam-blue hover:underline">Probar ↑</button>
+                            </div>
+                        </div>
+
+                        <div class="border border-amber-200 bg-amber-50/50 rounded-xl p-4 flex flex-col justify-between">
+                            <div>
+                                <span class="text-[11px] font-bold uppercase text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">Trampa Regex</span>
+                                <p class="font-mono font-bold text-slate-900 text-base mt-2">P@ssw0rd2026!</p>
+                                <p class="text-xs text-slate-600 mt-1">Sustituciones l33t (@, 0) + año actual. Pasa validadores clásicos, pero cae rápido.</p>
+                            </div>
+                            <div class="mt-4 pt-3 border-t border-amber-200/70 flex items-center justify-between">
+                                <span class="text-xs font-semibold text-amber-800"><i class="fa-regular fa-clock mr-1"></i>Minutos / horas</span>
+                                <button type="button" onclick="loadExample('P@ssw0rd2026!', true)" class="text-xs font-bold text-unam-blue hover:underline">Probar ↑</button>
+                            </div>
+                        </div>
+
+                        <div class="border border-emerald-200 bg-emerald-50/50 rounded-xl p-4 flex flex-col justify-between">
+                            <div>
+                                <span class="text-[11px] font-bold uppercase text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">Aleatoria (Gestor)</span>
+                                <p class="font-mono font-bold text-slate-900 text-base mt-2">k9#mP2$vL8@qR5!x</p>
+                                <p class="text-xs text-slate-600 mt-1">16 caracteres verdaderamente aleatorios. Ideal cuando se almacena en Bitwarden o KeePass.</p>
+                            </div>
+                            <div class="mt-4 pt-3 border-t border-emerald-200/70 flex items-center justify-between">
+                                <span class="text-xs font-semibold text-emerald-800"><i class="fa-regular fa-clock mr-1"></i>Siglos</span>
+                                <button type="button" onclick="loadExample('k9#mP2$vL8@qR5!x', true)" class="text-xs font-bold text-unam-blue hover:underline">Probar ↑</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Panel Passphrases -->
+                <div id="panelPassphrase" class="hidden space-y-4">
+                    <p class="text-sm text-slate-600">
+                        Las <strong>passphrases</strong> combinan 4 o más palabras independientes y sin relación lógica. Son mucho más fáciles de memorizar que símbolos al azar, y su gran longitud multiplica exponencialmente el tiempo de descifrado.
+                    </p>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="border border-amber-200 bg-amber-50/50 rounded-xl p-4 flex flex-col justify-between">
+                            <div>
+                                <span class="text-[11px] font-bold uppercase text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">Solo 2 palabras</span>
+                                <p class="font-mono font-bold text-slate-900 text-base mt-2">casa-perro</p>
+                                <p class="text-xs text-slate-600 mt-1">Demasiado corta y con palabras muy comunes en español. Insuficiente contra ataques offline.</p>
+                            </div>
+                            <div class="mt-4 pt-3 border-t border-amber-200/70 flex items-center justify-between">
+                                <span class="text-xs font-semibold text-amber-800"><i class="fa-regular fa-clock mr-1"></i>Segundos / minutos</span>
+                                <button type="button" onclick="loadExample('casa-perro', true)" class="text-xs font-bold text-unam-blue hover:underline">Probar ↑</button>
+                            </div>
+                        </div>
+
+                        <div class="border border-emerald-200 bg-emerald-50/50 rounded-xl p-4 flex flex-col justify-between">
+                            <div>
+                                <span class="text-[11px] font-bold uppercase text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">4 palabras (Diceware)</span>
+                                <p class="font-mono font-bold text-slate-900 text-sm mt-2 break-all">perro-cafetera-nube-relampago</p>
+                                <p class="text-xs text-slate-600 mt-1">29 caracteres, 4 palabras inconexas. Excelente para debatir en vivo el efecto del diccionario.</p>
+                            </div>
+                            <div class="mt-4 pt-3 border-t border-emerald-200/70 flex items-center justify-between">
+                                <span class="text-xs font-semibold text-emerald-800"><i class="fa-regular fa-clock mr-1"></i>Alta longitud</span>
+                                <button type="button" onclick="loadExample('perro-cafetera-nube-relampago', true)" class="text-xs font-bold text-unam-blue hover:underline">Probar ↑</button>
+                            </div>
+                        </div>
+
+                        <div class="border border-emerald-300 bg-emerald-50 rounded-xl p-4 flex flex-col justify-between">
+                            <div>
+                                <span class="text-[11px] font-bold uppercase text-emerald-900 bg-emerald-200 px-2 py-0.5 rounded-full">Máxima fortaleza</span>
+                                <p class="font-mono font-bold text-slate-900 text-sm mt-2 break-all">marimba-telescopio-cedro-79!</p>
+                                <p class="text-xs text-slate-600 mt-1">28 caracteres con palabras poco frecuentes + número no predecible y símbolo.</p>
+                            </div>
+                            <div class="mt-4 pt-3 border-t border-emerald-200 flex items-center justify-between">
+                                <span class="text-xs font-semibold text-emerald-900"><i class="fa-regular fa-clock mr-1"></i>Siglos</span>
+                                <button type="button" onclick="loadExample('marimba-telescopio-cedro-79!', true)" class="text-xs font-bold text-unam-blue hover:underline">Probar ↑</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- PIE DE PÁGINA -->
+    <footer class="bg-unam-navy text-slate-300 py-4 px-4 text-center text-xs border-t-2 border-unam-gold mt-8">
+        UNAM • Taller Prácticas sobre Seguridad Informática (PAC236) • Laboratorio interactivo con <span class="font-mono text-unam-gold">zxcvbn</span> + Diccionario Español/UNAM
+    </footer>
+
+    <!-- NOTIFICACIÓN TOAST (SIN ALERT) -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-slate-900 text-white text-xs sm:text-sm font-medium px-4 py-3 rounded-xl shadow-2xl border border-unam-gold/50 flex items-center gap-2.5">
+        <i class="fa-solid fa-circle-check text-unam-gold"></i>
+        <span id="toastMessage">Acción completada</span>
+    </div>
+
+    <script>
+        /* =========================================================================
+           1. CONFIGURACIÓN DEL DICCIONARIO CONTEXTUAL (ESPAÑOL + UNAM)
+           ========================================================================= */
+        const DEFAULT_ES_WORDS = [
+            'contrasena', 'contraseña', 'clave', 'mexico', 'goya', 'pumas',
+            'murcielago', 'murciélago', 'perro', 'gato', 'casa', 'amor', 'secreto',
+            'administrador', 'usuario', 'teclado', 'cafetera', 'nube', 'relampago',
+            'relámpago', 'familia', 'escuela', 'trabajo', 'oficina', 'sistema',
+            'correo', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+            'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'
+        ];
+
+        const DEFAULT_UNAM_WORDS = [
+            'unam', 'dgp', 'ingenieria', 'ingeniería', 'facultad', 'zimbra',
+            'carbonio', 'moodle', 'universidad', 'coyoacan', 'rectoria',
+            'seguridad', 'taller', 'pac236', 'campus', 'ciudaduniversitaria'
+        ];
+
+        // Estado mutable del diccionario para edición en vivo durante la clase
+        let dictionaryState = {
+            es: [...DEFAULT_ES_WORDS],
+            unam: [...DEFAULT_UNAM_WORDS],
+            custom: []
+        };
+
+        let usingZxcvbn = false;
+
+        /**
+         * Normaliza acentos (ej. "murciélago" -> "murcielago") para cubrir
+         * variantes con y sin tilde al pasar user_inputs a zxcvbn.
+         */
+        function stripAccents(str) {
+            return String(str).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        }
+
+        /**
+         * Construye el arreglo deduplicado de user_inputs (incluyendo versiones sin acento).
+         */
+        function buildUserInputsArray() {
+            const raw = [
+                ...dictionaryState.custom,
+                ...dictionaryState.unam,
+                ...dictionaryState.es
+            ];
+            const normalizedSet = new Set();
+            raw.forEach(w => {
+                const clean = w.trim().toLowerCase();
+                if (!clean) return;
+                normalizedSet.add(clean);
+                const noAccent = stripAccents(clean);
+                if (noAccent) normalizedSet.add(noAccent);
+            });
+            return Array.from(normalizedSet);
+        }
+
+        /* =========================================================================
+           2. MOTOR DE EVALUACIÓN: ZXCVBN (CDN) + MODO RESPALDO OFFLINE
+           ========================================================================= */
+        const OFFLINE_COMMON_EN = ['123456', 'password', 'admin', 'qwerty', 'welcome', 'letmein'];
+
+        function formatOfflineSeconds(sec) {
+            if (sec < 0.001) return 'instant';
+            if (sec < 1) return 'less than a second';
+            if (sec < 60) return `${Math.round(sec)} seconds`;
+            if (sec < 3600) return `${Math.round(sec / 60)} minutes`;
+            if (sec < 86400) return `${Math.round(sec / 3600)} hours`;
+            if (sec < 2592000) return `${Math.round(sec / 86400)} days`;
+            if (sec < 31536000) return `${Math.round(sec / 2592000)} months`;
+            if (sec < 31536000 * 100) return `${Math.round(sec / 31536000)} years`;
+            return 'centuries';
+        }
+
+        /**
+         * Motor de respaldo sin conexión compatible con la estructura de zxcvbn.
+         * Evalúa longitud, clases de caracteres, patrones básicos y user_inputs.
+         */
+        function fallbackEvaluate(password, userInputs = []) {
+            const lower = stripAccents(password.toLowerCase());
+            const unleet = lower
+                .replace(/@/g, 'a').replace(/4/g, 'a')
+                .replace(/0/g, 'o').replace(/1/g, 'i')
+                .replace(/3/g, 'e').replace(/\$/g, 's').replace(/5/g, 's');
+
+            let charset = 0;
+            if (/[a-z]/.test(password)) charset += 26;
+            if (/[A-Z]/.test(password)) charset += 26;
+            if (/[0-9]/.test(password)) charset += 10;
+            if (/[^a-zA-Z0-9]/.test(password)) charset += 32;
+            if (charset === 0) charset = 10;
+
+            const sequence = [];
+            let penaltyLog10 = 0;
+            let warning = '';
+            const suggestions = [];
+
+            // Buscar coincidencias en el diccionario personalizado (user_inputs)
+            const matchedCustom = [];
+            const sortedInputs = [...userInputs].sort((a, b) => b.length - a.length);
+            sortedInputs.forEach(term => {
+                if (term.length >= 3 && unleet.includes(term) && !matchedCustom.some(m => m.includes(term))) {
+                    matchedCustom.push(term);
+                    const idx = unleet.indexOf(term);
+                    sequence.push({
+                        token: password.substr(idx, term.length),
+                        pattern: 'dictionary',
+                        dictionary_name: 'user_inputs',
+                        matched_word: term,
+                        l33t: !lower.includes(term)
+                    });
+                    penaltyLog10 += Math.min(term.length * 1.15, 6.5);
+                }
+            });
+
+            // Buscar palabras comunes en inglés si no hubo match previo
+            OFFLINE_COMMON_EN.forEach(word => {
+                if (unleet.includes(word)) {
+                    const isLeet = !lower.includes(word);
+                    sequence.push({
+                        token: password.substr(unleet.indexOf(word), word.length),
+                        pattern: 'dictionary',
+                        dictionary_name: 'passwords',
+                        matched_word: word,
+                        l33t: isLeet
+                    });
+                    penaltyLog10 += 6;
+                    warning = isLeet
+                        ? 'Predictable substitutions like "@" instead of "a" don\'t help very much'
+                        : 'This is a very common password';
+                }
+            });
+
+            // Detectar años
+            const yearMatch = password.match(/(19|20)\d{2}/);
+            if (yearMatch) {
+                sequence.push({ token: yearMatch[0], pattern: 'date' });
+                penaltyLog10 += 2.5;
+                if (!warning) warning = 'Recent years are easy to guess';
+            }
+
+            // Detectar secuencias numéricas
+            if (/1234|2345|3456|4567|5678|6789/.test(lower)) {
+                sequence.push({ token: '123456', pattern: 'sequence' });
+                penaltyLog10 += 4;
+                if (!warning) warning = 'Sequences like abc or 6543 are easy to guess';
+            }
+
+            if (sequence.length === 0 && password.length > 0) {
+                sequence.push({ token: password, pattern: 'bruteforce' });
+            }
+
+            const rawLog10 = password.length * Math.log10(charset);
+            const effectiveLog10 = Math.max(0.5, rawLog10 - penaltyLog10);
+            const guesses = Math.pow(10, Math.min(effectiveLog10, 24));
+
+            let score = 0;
+            if (guesses >= 1e10) score = 4;
+            else if (guesses >= 1e8) score = 3;
+            else if (guesses >= 1e6) score = 2;
+            else if (guesses >= 1e3) score = 1;
+            else score = 0;
+
+            if (password.length < 14) {
+                suggestions.push('Add another word or two. Uncommon words are better.');
+            }
+
+            return {
+                score,
+                guesses,
+                guesses_log10: effectiveLog10,
+                sequence,
+                feedback: { warning, suggestions },
+                crack_times_display: {
+                    online_throttling_100_per_hour: formatOfflineSeconds(guesses / (100 / 3600)),
+                    online_no_throttling_10_per_second: formatOfflineSeconds(guesses / 10),
+                    offline_slow_hashing_1e4_per_second: formatOfflineSeconds(guesses / 1e4),
+                    offline_fast_hashing_1e10_per_second: formatOfflineSeconds(guesses / 1e10)
+                }
+            };
+        }
+
+        function runEngine(password, userInputs = []) {
+            if (usingZxcvbn) {
+                return window.zxcvbn(password, userInputs);
+            }
+            return fallbackEvaluate(password, userInputs);
+        }
+
+        /* =========================================================================
+           3. TRADUCCIONES AL ESPAÑOL (TIEMPOS, ALERTAS, SUGERENCIAS Y SCORES)
+           ========================================================================= */
+        function translateCrackTime(enStr) {
+            if (!enStr) return '—';
+            const s = String(enStr).toLowerCase().trim();
+            if (s === 'instant') return 'instantáneo';
+            if (s === 'less than a second') return 'menos de un segundo';
+            if (s === 'centuries') return 'siglos';
+
+            return s
+                .replace(/\b1 second\b/g, '1 segundo')
+                .replace(/\bseconds\b/g, 'segundos')
+                .replace(/\b1 minute\b/g, '1 minuto')
+                .replace(/\bminutes\b/g, 'minutos')
+                .replace(/\b1 hour\b/g, '1 hora')
+                .replace(/\bhours\b/g, 'horas')
+                .replace(/\b1 day\b/g, '1 día')
+                .replace(/\bdays\b/g, 'días')
+                .replace(/\b1 month\b/g, '1 mes')
+                .replace(/\bmonths\b/g, 'meses')
+                .replace(/\b1 year\b/g, '1 año')
+                .replace(/\byears\b/g, 'años');
+        }
+
+        const WARNING_ES = {
+            'Straight rows of keys are easy to guess': 'Las filas rectas del teclado (como "qwerty") son muy fáciles de adivinar.',
+            'Short keyboard patterns are easy to guess': 'Los patrones cortos de teclado son fáciles de adivinar.',
+            'Repeats like "aaa" are easy to guess': 'Las repeticiones de caracteres (como "aaa") son fáciles de adivinar.',
+            'Repeats like "abcabcabc" are only slightly harder to guess than "abc"': 'Repetir el mismo bloque de texto apenas aumenta la seguridad.',
+            'Sequences like abc or 6543 are easy to guess': 'Las secuencias como "abc" o "123456" son muy fáciles de adivinar.',
+            'Recent years are easy to guess': 'Los años recientes (como 2026) son de los primeros que prueban los atacantes.',
+            'Dates are often easy to guess': 'Las fechas suelen ser fáciles de adivinar.',
+            'This is a top-10 common password': '¡Alerta crítica! Esta es una de las 10 contraseñas más comunes y filtradas del mundo.',
+            'This is a top-100 common password': '¡Alerta! Esta está entre las 100 contraseñas más comunes del mundo.',
+            'This is a very common password': 'Esta es una contraseña muy común y aparece en diccionarios de ataque.',
+            'This is similar to a commonly used password': 'Es demasiado parecida a una contraseña muy común.',
+            'A word by itself is easy to guess': 'Una sola palabra de diccionario es fácil de adivinar.',
+            'Names and surnames by themselves are easy to guess': 'Los nombres y apellidos por sí solos son fáciles de adivinar.',
+            'Common names and surnames are easy to guess': 'Los nombres y apellidos comunes son fáciles de adivinar.',
+            'Predictable substitutions like "@" instead of "a" don\'t help very much': 'Sustituciones predecibles como "@" por "a" o "0" por "o" no protegen contra ataques modernos.'
+        };
+
+        const SUGGESTION_ES = {
+            'Use a few words, avoid common phrases': 'Combina varias palabras sin relación entre sí y evita frases populares.',
+            'No need for symbols, digits, or uppercase letters': 'No necesitas símbolos complicados si usas una frase larga de palabras poco comunes.',
+            'Add another word or two. Uncommon words are better.': 'Agrega una o dos palabras más. Las palabras poco frecuentes aumentan mucho la seguridad.',
+            'Use a longer keyboard pattern with more turns': 'Evita patrones de teclado o cámbialos por palabras aleatorias.',
+            'Avoid repeated words and characters': 'Evita repetir letras, números o palabras.',
+            'Avoid sequences': 'Evita secuencias obvias como 123456 o abcd.',
+            'Avoid recent years': 'Evita incluir el año actual (2026) o años recientes.',
+            'Avoid years that are associated with you': 'Evita años relacionados contigo o con tu institución.',
+            'Avoid dates and years that are associated with you': 'Evita fechas personales o años recientes.',
+            'Capitalization doesn\'t help very much': 'Poner solo la primera letra en mayúscula no aumenta significativamente la seguridad.',
+            'All-uppercase is almost as easy to guess as all-lowercase': 'Escribir todo en mayúsculas es casi igual de fácil de adivinar que todo en minúsculas.',
+            'Reversed words aren\'t much harder to guess': 'Escribir palabras al revés tampoco engaña a los programas de ataque.',
+            'Predictable substitutions like \'@\' instead of \'a\' don\'t help very much': 'Cambiar letras por símbolos obvios (@ por a, 0 por o) es detectado automáticamente por los atacantes.'
+        };
+
+        const SCORE_META = [
+            { label: 'Muy débil', width: '20%', bar: 'bg-rose-600', badge: 'bg-rose-100 text-rose-800 border border-rose-200', summary: 'Nivel crítico. Un atacante podría romper esta contraseña de inmediato usando listas filtradas o términos obvios. Nunca la utilices en cuentas reales.' },
+            { label: 'Débil', width: '40%', bar: 'bg-orange-500', badge: 'bg-orange-100 text-orange-800 border border-orange-200', summary: 'Sigue siendo vulnerable. Contiene patrones predecibles (palabras comunes, siglas institucionales o años recientes) que se rompen con facilidad.' },
+            { label: 'Regular', width: '60%', bar: 'bg-amber-400', badge: 'bg-amber-100 text-amber-900 border border-amber-300', summary: 'Protección intermedia. Resiste intentos manuales, pero podría caer en un ataque automatizado. Agrega mayor longitud o palabras menos predecibles.' },
+            { label: 'Buena', width: '80%', bar: 'bg-lime-500', badge: 'bg-lime-100 text-lime-800 border border-lime-300', summary: 'Buen nivel de seguridad. Ofrece resistencia sólida frente a la mayoría de los ataques actuales. Recuerda no reutilizarla en otros sitios.' },
+            { label: 'Muy fuerte', width: '100%', bar: 'bg-emerald-600', badge: 'bg-emerald-100 text-emerald-900 border border-emerald-300', summary: '¡Excelente protección! Su longitud y baja previsibilidad harían que descifrarla tome siglos incluso con equipos especializados.' }
+        ];
+
+        const PATTERN_STYLES = {
+            user_inputs: { label: 'Diccionario Español/UNAM', cls: 'bg-purple-500/25 text-purple-200 border-purple-400/70', icon: 'fa-book-atlas' },
+            dictionary:  { label: 'dictionary', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/40', icon: 'fa-book' },
+            l33t:        { label: 'l33t', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40', icon: 'fa-mask' },
+            spatial:     { label: 'spatial', cls: 'bg-orange-500/20 text-orange-300 border-orange-500/40', icon: 'fa-keyboard' },
+            repeat:      { label: 'repeat', cls: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40', icon: 'fa-repeat' },
+            sequence:    { label: 'sequence', cls: 'bg-orange-500/20 text-orange-300 border-orange-500/40', icon: 'fa-arrow-down-1-9' },
+            date:        { label: 'date', cls: 'bg-pink-500/20 text-pink-300 border-pink-500/40', icon: 'fa-calendar-days' },
+            bruteforce:  { label: 'bruteforce', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40', icon: 'fa-shield-halved' }
+        };
+
+        /* =========================================================================
+           4. REFERENCIAS AL DOM Y EVENTOS PRINCIPALES
+           ========================================================================= */
+        const passwordInput = document.getElementById('passwordInput');
+        const charCount = document.getElementById('charCount');
+        const clearBtn = document.getElementById('clearBtn');
+        const toggleVisibilityBtn = document.getElementById('toggleVisibilityBtn');
+        const eyeIcon = document.getElementById('eyeIcon');
+        const contextDictToggle = document.getElementById('contextDictToggle');
+        const toggleStateLabel = document.getElementById('toggleStateLabel');
+
+        // Ver/ocultar contraseña
+        toggleVisibilityBtn.addEventListener('click', () => {
+            const isPwd = passwordInput.type === 'password';
+            passwordInput.type = isPwd ? 'text' : 'password';
+            eyeIcon.className = isPwd ? 'fa-solid fa-eye-slash text-lg' : 'fa-solid fa-eye text-lg';
+        });
+
+        // Botón limpiar
+        clearBtn.addEventListener('click', () => {
+            passwordInput.value = '';
+            passwordInput.focus();
+            evaluateCurrentPassword();
+        });
+
+        // Re-evaluación al escribir
+        passwordInput.addEventListener('input', evaluateCurrentPassword);
+
+        // Toggle del diccionario contextual en vivo
+        contextDictToggle.addEventListener('change', () => {
+            const isOn = contextDictToggle.checked;
+            toggleStateLabel.textContent = isOn ? 'Activado' : 'Desactivado';
+            toggleStateLabel.className = isOn
+                ? 'text-xs sm:text-sm font-extrabold text-emerald-700 uppercase tracking-wide'
+                : 'text-xs sm:text-sm font-extrabold text-slate-500 uppercase tracking-wide';
+
+            const tag = document.getElementById('activeModeTag');
+            tag.textContent = isOn ? 'Con Diccionario ES/UNAM' : 'zxcvbn Estándar (Inglés)';
+            tag.className = isOn
+                ? 'text-[10px] font-mono bg-unam-gold/20 text-unam-goldLight px-2.5 py-1 rounded-lg border border-unam-gold/30 shrink-0'
+                : 'text-[10px] font-mono bg-slate-800 text-slate-300 px-2.5 py-1 rounded-lg border border-slate-700 shrink-0';
+
+            evaluateCurrentPassword();
+        });
+
+        /**
+         * Carga un preset de demostración y muestra el texto en claro para Zoom.
+         */
+        function loadExample(sample, scrollToTop = false) {
+            passwordInput.value = sample;
+            passwordInput.type = 'text';
+            eyeIcon.className = 'fa-solid fa-eye-slash text-lg';
+            evaluateCurrentPassword();
+            if (scrollToTop) {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        }
+
+        /* =========================================================================
+           5. GESTIÓN VISUAL DEL DICCIONARIO EDITABLE EN VIVO
+           ========================================================================= */
+        function renderDictionaryChips() {
+            const total = dictionaryState.es.length + dictionaryState.unam.length + dictionaryState.custom.length;
+            document.getElementById('dictWordCountBadge').textContent = `${total} términos`;
+
+            renderCategoryChips('custom', 'bg-amber-100 text-amber-900 border-amber-300');
+            renderCategoryChips('unam', 'bg-blue-100 text-unam-navy border-blue-200');
+            renderCategoryChips('es', 'bg-purple-100 text-purple-900 border-purple-200');
+        }
+
+        function renderCategoryChips(cat, styleClass) {
+            const container = document.getElementById(`chips-${cat}`);
+            const list = dictionaryState[cat];
+            document.getElementById(`count-${cat}`).textContent = list.length;
+
+            if (list.length === 0) {
+                container.innerHTML = '<span class="text-xs text-slate-400 italic">Sin palabras agregadas aún...</span>';
+                return;
+            }
+
+            container.innerHTML = list.map((word, idx) => `
+                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border text-xs font-mono ${styleClass}">
+                    <span>${escapeHtml(word)}</span>
+                    <button type="button" onclick="removeDictWord('${cat}', ${idx})" class="hover:text-rose-600 focus:outline-none" title="Quitar palabra" aria-label="Quitar ${escapeHtml(word)}">
+                        <i class="fa-solid fa-xmark text-[10px]"></i>
+                    </button>
+                </span>
+            `).join('');
+        }
+
+        function handleAddCustomWord(e) {
+            e.preventDefault();
+            const inputEl = document.getElementById('newWordInput');
+            const catEl = document.getElementById('newWordCategory');
+            const raw = inputEl.value.trim().toLowerCase();
+
+            if (!raw) return;
+            if (raw.length < 2) {
+                showToast('Escribe una palabra de al menos 2 caracteres');
+                return;
+            }
+
+            const cat = catEl.value;
+            if (!dictionaryState[cat].includes(raw)) {
+                dictionaryState[cat].unshift(raw);
+                renderDictionaryChips();
+                evaluateCurrentPassword();
+                showToast(`"${raw}" agregado al diccionario contextual`);
+            } else {
+                showToast(`"${raw}" ya existe en esta categoría`);
+            }
+            inputEl.value = '';
+            inputEl.focus();
+        }
+
+        function removeDictWord(cat, idx) {
+            const removed = dictionaryState[cat].splice(idx, 1)[0];
+            renderDictionaryChips();
+            evaluateCurrentPassword();
+            showToast(`"${removed}" eliminado del diccionario`);
+        }
+
+        function resetDictionary() {
+            dictionaryState = {
+                es: [...DEFAULT_ES_WORDS],
+                unam: [...DEFAULT_UNAM_WORDS],
+                custom: []
+            };
+            renderDictionaryChips();
+            evaluateCurrentPassword();
+            showToast('Diccionario restaurado a valores predeterminados');
+        }
+
+        function toggleDictEditor() {
+            const panel = document.getElementById('dictEditorPanel');
+            const chevron = document.getElementById('dictEditorChevron');
+            const isHidden = panel.classList.toggle('hidden');
+            chevron.classList.toggle('rotate-180', !isHidden);
+        }
+
+        /* =========================================================================
+           6. EVALUACIÓN PRINCIPAL Y RENDERIZADO DE AMBOS PERFILES
+           ========================================================================= */
+        function evaluateCurrentPassword() {
+            const pwd = passwordInput.value;
+            charCount.textContent = `${pwd.length} ${pwd.length === 1 ? 'caracter' : 'caracteres'}`;
+            clearBtn.classList.toggle('hidden', pwd.length === 0);
+
+            if (!pwd) {
+                resetDashboard();
+                return;
+            }
+
+            const userInputs = buildUserInputsArray();
+            const isDictEnabled = contextDictToggle.checked;
+
+            // Evaluamos ambos escenarios para alimentar la barra comparativa en vivo
+            const resWithoutDict = runEngine(pwd, []);
+            const resWithDict = runEngine(pwd, userInputs);
+            const activeResult = isDictEnabled ? resWithDict : resWithoutDict;
+
+            // 1. Barra comparativa en vivo (visible si el diccionario ES/UNAM coincide con algo)
+            const matchedUserTokens = (resWithDict.sequence || []).filter(s => s.dictionary_name === 'user_inputs');
+            updateLiveComparisonBar(resWithoutDict, resWithDict, matchedUserTokens, isDictEnabled);
+
+            // 2. Barra de progreso y tiempo de descifrado (del resultado activo)
+            const score = activeResult.score;
+            const meta = SCORE_META[score];
+
+            const strengthBar = document.getElementById('strengthBar');
+            strengthBar.style.width = meta.width;
+            strengthBar.className = `h-full rounded-full transition-all duration-500 ease-out ${meta.bar}`;
+
+            const strengthBadge = document.getElementById('strengthBadge');
+            strengthBadge.textContent = `${meta.label} (${score}/4)`;
+            strengthBadge.className = `px-3 py-1 rounded-full text-xs font-bold ${meta.badge}`;
+
+            const ctOnlineThrottled = translateCrackTime(activeResult.crack_times_display.online_throttling_100_per_hour);
+            const ctOnlineUnthrottled = translateCrackTime(activeResult.crack_times_display.online_no_throttling_10_per_second);
+            const ctOfflineSlow = translateCrackTime(activeResult.crack_times_display.offline_slow_hashing_1e4_per_second);
+            const ctOfflineFast = translateCrackTime(activeResult.crack_times_display.offline_fast_hashing_1e10_per_second);
+
+            document.getElementById('crackTimePrimary').textContent = capitalizeFirst(ctOfflineSlow);
+            document.getElementById('crackTimeGpu').textContent = capitalizeFirst(ctOfflineFast);
+            document.getElementById('ct-online-throttled').textContent = ctOnlineThrottled;
+            document.getElementById('ct-online-unthrottled').textContent = ctOnlineUnthrottled;
+            document.getElementById('ct-offline-slow').textContent = ctOfflineSlow;
+            document.getElementById('ct-offline-fast').textContent = ctOfflineFast;
+
+            // 3. Perfil Administrativo
+            renderAdminProfile(activeResult, pwd, matchedUserTokens, isDictEnabled);
+
+            // 4. Perfil TI
+            renderTiProfile(activeResult, pwd, matchedUserTokens, isDictEnabled);
+        }
+
+        function updateLiveComparisonBar(resWithout, resWith, matchedTokens, isDictEnabled) {
+            const bar = document.getElementById('liveComparisonBar');
+            if (matchedTokens.length === 0) {
+                bar.classList.add('hidden');
+                return;
+            }
+
+            bar.classList.remove('hidden');
+
+            const metaNo = SCORE_META[resWithout.score];
+            const metaYes = SCORE_META[resWith.score];
+            const timeNo = capitalizeFirst(translateCrackTime(resWithout.crack_times_display.offline_slow_hashing_1e4_per_second));
+            const timeYes = capitalizeFirst(translateCrackTime(resWith.crack_times_display.offline_slow_hashing_1e4_per_second));
+
+            document.getElementById('compWithoutScore').textContent = `${resWithout.score}/4 (${metaNo.label})`;
+            document.getElementById('compWithoutTime').textContent = timeNo;
+
+            document.getElementById('compWithScore').textContent = `${resWith.score}/4 (${metaYes.label})`;
+            document.getElementById('compWithTime').textContent = timeYes;
+
+            const diff = resWithout.score - resWith.score;
+            const impactBadge = document.getElementById('comparisonImpactBadge');
+            if (diff > 0) {
+                impactBadge.textContent = `Caída de -${diff} ${diff === 1 ? 'nivel' : 'niveles'} al activar Español/UNAM`;
+                impactBadge.className = 'text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-400/50';
+            } else {
+                impactBadge.textContent = `Término(s) detectado(s): ${matchedTokens.map(t => '"' + t.token + '"').join(', ')}`;
+                impactBadge.className = 'text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40';
+            }
+
+            // Resaltar visualmente cuál de los dos lados está activo en el panel principal
+            const boxNo = document.getElementById('compWithoutBox');
+            const boxYes = document.getElementById('compWithBox');
+            if (isDictEnabled) {
+                boxYes.className = 'rounded-xl p-3.5 bg-unam-navy/90 border-2 border-unam-gold transition-all';
+                boxNo.className = 'rounded-xl p-3.5 bg-slate-800/60 border border-slate-700 opacity-80 transition-all';
+            } else {
+                boxNo.className = 'rounded-xl p-3.5 bg-slate-800 border-2 border-cyan-400 transition-all';
+                boxYes.className = 'rounded-xl p-3.5 bg-unam-navy/40 border border-slate-700 opacity-80 transition-all';
+            }
+        }
+
+        function renderAdminProfile(result, pwd, matchedUserTokens, isDictEnabled) {
+            const meta = SCORE_META[result.score];
+            document.getElementById('adminSummaryText').textContent = meta.summary;
+
+            // Alerta específica si se detectó palabra del diccionario Español/UNAM
+            const ctxAlert = document.getElementById('adminContextAlert');
+            const ctxAlertText = document.getElementById('adminContextAlertText');
+            if (isDictEnabled && matchedUserTokens.length > 0) {
+                const wordsStr = matchedUserTokens.map(t => `<strong>"${escapeHtml(t.token)}"</strong>`).join(', ');
+                ctxAlertText.innerHTML = `Encontramos ${wordsStr} en el diccionario de palabras comunes en español o términos de la UNAM. Los atacantes dirigidos a una institución siempre prueban primero este tipo de palabras.`;
+                ctxAlert.classList.remove('hidden');
+            } else {
+                ctxAlert.classList.add('hidden');
+            }
+
+            // Alertas y sugerencias traducidas
+            const alerts = [];
+            const seq = result.sequence || [];
+
+            if (result.feedback && result.feedback.warning) {
+                alerts.push({ type: 'warning', text: WARNING_ES[result.feedback.warning] || result.feedback.warning });
+            }
+
+            if (seq.some(s => s.l33t) && !alerts.some(a => a.text.includes('Sustituciones'))) {
+                alerts.push({ type: 'warning', text: 'Se detectaron sustituciones obvias (@ por a, 0 por o). Los programas de ataque las descifran automáticamente.' });
+            }
+            if (seq.some(s => s.pattern === 'date') && !alerts.some(a => a.text.includes('año') || a.text.includes('fecha'))) {
+                alerts.push({ type: 'warning', text: 'Contiene un año o fecha reciente. Evita incluir años como 2026 en tus contraseñas.' });
+            }
+
+            if (result.feedback && Array.isArray(result.feedback.suggestions)) {
+                result.feedback.suggestions.forEach(sug => {
+                    const tr = SUGGESTION_ES[sug] || sug;
+                    if (!alerts.some(a => a.text === tr)) {
+                        alerts.push({ type: 'tip', text: tr });
+                    }
+                });
+            }
+
+            if (alerts.length === 0) {
+                alerts.push({
+                    type: 'success',
+                    text: '¡Sin patrones débiles detectados! Es una contraseña muy sólida. Combínala con autenticación de dos factores (2FA).'
+                });
+            }
+
+            document.getElementById('adminAlertsContainer').innerHTML = alerts.map(a => {
+                if (a.type === 'warning') {
+                    return `<div class="flex items-start gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800">
+                        <i class="fa-solid fa-circle-exclamation text-rose-500 mt-0.5 shrink-0"></i>
+                        <span>${escapeHtml(a.text)}</span>
+                    </div>`;
+                }
+                if (a.type === 'success') {
+                    return `<div class="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">
+                        <i class="fa-solid fa-circle-check text-emerald-600 mt-0.5 shrink-0"></i>
+                        <span>${escapeHtml(a.text)}</span>
+                    </div>`;
+                }
+                return `<div class="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
+                    <i class="fa-solid fa-lightbulb text-amber-500 mt-0.5 shrink-0"></i>
+                    <span>${escapeHtml(a.text)}</span>
+                </div>`;
+            }).join('');
+
+            // Checklist visual
+            const hasLong = pwd.length >= 14;
+            const noPersonalOrCtx = matchedUserTokens.length === 0 && !seq.some(s => s.pattern === 'date');
+            const isGoodPhraseOrStrong = result.score >= 3 && pwd.length >= 14;
+
+            setChecklistItem('bp-length', hasLong);
+            setChecklistItem('bp-nodata', noPersonalOrCtx);
+            setChecklistItem('bp-phrase', isGoodPhraseOrStrong);
+        }
+
+        function setChecklistItem(id, ok) {
+            const el = document.getElementById(id);
+            const icon = el.querySelector('i');
+            if (ok) {
+                el.className = 'flex items-start gap-3 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 transition-colors';
+                icon.className = 'fa-solid fa-circle-check text-emerald-600 mt-0.5 shrink-0';
+            } else {
+                el.className = 'flex items-start gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200 transition-colors';
+                icon.className = 'fa-solid fa-circle-xmark text-rose-400 mt-0.5 shrink-0';
+            }
+        }
+
+        function renderTiProfile(result, pwd, matchedUserTokens, isDictEnabled) {
+            // Métricas exactas
+            document.getElementById('tiScore').textContent = `${result.score} / 4`;
+            document.getElementById('tiGuesses').textContent = formatGuesses(result.guesses);
+            document.getElementById('tiLog10').textContent = Number(result.guesses_log10).toFixed(2);
+
+            // Alerta Trampa de Regex (8+ chars, mayús, minús, núm, símb, pero score <= 2)
+            const has8 = pwd.length >= 8;
+            const hasUpper = /[A-Z]/.test(pwd);
+            const hasLower = /[a-z]/.test(pwd);
+            const hasNum = /[0-9]/.test(pwd);
+            const hasSym = /[^A-Za-z0-9]/.test(pwd);
+            const isRegexTrap = (has8 && hasUpper && hasLower && hasNum && hasSym) && result.score <= 2;
+            document.getElementById('regexTrapAlert').classList.toggle('hidden', !isRegexTrap);
+
+            // Radiografía de patrones (result.sequence)
+            const seq = result.sequence || [];
+            const container = document.getElementById('patternsContainer');
+            if (seq.length === 0) {
+                container.innerHTML = '<span class="text-xs font-mono text-slate-500">Sin fragmentos analizados...</span>';
+            } else {
+                container.innerHTML = seq.map(item => {
+                    let styleKey = item.pattern;
+                    if (item.dictionary_name === 'user_inputs') {
+                        styleKey = 'user_inputs';
+                    } else if (item.l33t) {
+                        styleKey = 'l33t';
+                    } else if (!PATTERN_STYLES[styleKey]) {
+                        styleKey = 'bruteforce';
+                    }
+
+                    const st = PATTERN_STYLES[styleKey];
+                    const extra = item.l33t && item.matched_word ? ` → "${item.matched_word}"` : '';
+                    return `
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-mono ${st.cls}">
+                            <i class="fa-solid ${st.icon} text-[10px]"></i>
+                            <strong class="text-white">"${escapeHtml(item.token)}"</strong>
+                            <span class="opacity-90">(${st.label}${escapeHtml(extra)})</span>
+                        </span>
+                    `;
+                }).join('');
+            }
+
+            // Generador dinámico de políticas zmprov para Zimbra / Carbonio
+            const has12 = pwd.length >= 12;
+            const noCtxHit = !(isDictEnabled && matchedUserTokens.length > 0);
+
+            setCosBadge('cos-len', has12, 'Long ≥ 12');
+            setCosBadge('cos-upper', hasUpper, 'Mayús ≥ 1');
+            setCosBadge('cos-lower', hasLower, 'Minús ≥ 1');
+            setCosBadge('cos-num', hasNum, 'Núm ≥ 1');
+            setCosBadge('cos-sym', hasSym, 'Símb ≥ 1');
+            setCosBadge('cos-ctx', noCtxHit, 'Sin ES/UNAM');
+
+            const lines = [];
+            if (result.score === 0) {
+                lines.push('# [CRÍTICO] Contraseña trivial detectada. Bloqueo de cuenta y lockout COS:');
+                lines.push('zmprov ma usuario@dependencia.unam.mx zimbraPasswordLocked TRUE');
+                lines.push('zmprov mc default zimbraPasswordLockoutEnabled TRUE');
+                lines.push('zmprov mc default zimbraPasswordLockoutMaxFailures 5');
+            } else {
+                const missing = [];
+                if (!has12) missing.push('zmprov mc default zimbraPasswordMinLength 12');
+                if (!hasUpper) missing.push('zmprov mc default zimbraPasswordMinUpperCaseChars 1');
+                if (!hasLower) missing.push('zmprov mc default zimbraPasswordMinLowerCaseChars 1');
+                if (!hasNum) missing.push('zmprov mc default zimbraPasswordMinNumericChars 1');
+                if (!hasSym) missing.push('zmprov mc default zimbraPasswordMinPunctuationChars 1');
+
+                if (missing.length > 0) {
+                    lines.push('# Directivas COS recomendadas para fortalecer el servidor Zimbra/Carbonio:');
+                    lines.push(...missing);
+                    lines.push('zmprov mc default zimbraPasswordLockoutEnabled TRUE');
+                } else if (!noCtxHit || isRegexTrap) {
+                    lines.push('# [AVISO] Cumple las reglas Regex del COS, pero contiene patrones predecibles o ES/UNAM.');
+                    lines.push('# Recomendación: exigir mayor longitud mínima, bloqueo por fallos y diccionario externo:');
+                    lines.push('zmprov mc default zimbraPasswordMinLength 14');
+                    lines.push('zmprov mc default zimbraPasswordLockoutEnabled TRUE');
+                    lines.push('zmprov mc default zimbraPasswordLockoutDuration 15m');
+                } else {
+                    lines.push('# [OK] Contraseña alineada con políticas estrictas de COS en Zimbra/Carbonio:');
+                    lines.push('zmprov mc default zimbraPasswordMinLength 12 \\');
+                    lines.push('  zimbraPasswordMinUpperCaseChars 1 \\');
+                    lines.push('  zimbraPasswordMinLowerCaseChars 1 \\');
+                    lines.push('  zimbraPasswordMinNumericChars 1 \\');
+                    lines.push('  zimbraPasswordMinPunctuationChars 1 \\');
+                    lines.push('  zimbraPasswordLockoutEnabled TRUE');
+                }
+            }
+            document.getElementById('zmprovTerminal').textContent = lines.join('\n');
+        }
+
+        function setCosBadge(id, ok, label) {
+            const el = document.getElementById(id);
+            if (ok) {
+                el.className = 'px-2 py-1 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40';
+                el.textContent = `✓ ${label}`;
+            } else {
+                el.className = 'px-2 py-1 rounded bg-rose-500/15 text-rose-300 border border-rose-500/40';
+                el.textContent = `✕ ${label}`;
+            }
+        }
+
+        function resetDashboard() {
+            document.getElementById('liveComparisonBar').classList.add('hidden');
+            document.getElementById('strengthBar').style.width = '0%';
+            document.getElementById('strengthBar').className = 'h-full w-0 rounded-full transition-all duration-500 ease-out bg-slate-400';
+
+            const badge = document.getElementById('strengthBadge');
+            badge.textContent = 'Sin evaluar';
+            badge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-600';
+
+            document.getElementById('crackTimePrimary').textContent = '—';
+            document.getElementById('crackTimeGpu').textContent = '—';
+            document.getElementById('ct-online-throttled').textContent = '—';
+            document.getElementById('ct-online-unthrottled').textContent = '—';
+            document.getElementById('ct-offline-slow').textContent = '—';
+            document.getElementById('ct-offline-fast').textContent = '—';
+
+            document.getElementById('adminSummaryText').textContent = 'Escribe una contraseña de ejemplo o haz clic en los botones superiores para conocer su nivel real de protección.';
+            document.getElementById('adminContextAlert').classList.add('hidden');
+            document.getElementById('adminAlertsContainer').innerHTML = '<div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-500 italic">Esperando una contraseña de prueba...</div>';
+
+            ['bp-length', 'bp-nodata', 'bp-phrase'].forEach(id => {
+                const el = document.getElementById(id);
+                el.className = 'flex items-start gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200 transition-colors';
+                el.querySelector('i').className = 'fa-regular fa-circle text-slate-400 mt-0.5 shrink-0';
+            });
+
+            document.getElementById('regexTrapAlert').classList.add('hidden');
+            document.getElementById('tiScore').textContent = '—';
+            document.getElementById('tiGuesses').textContent = '—';
+            document.getElementById('tiLog10').textContent = '—';
+            document.getElementById('patternsContainer').innerHTML = '<span class="text-xs font-mono text-slate-500">Sin fragmentos analizados aún...</span>';
+
+            [
+                ['cos-len', 'Long ≥ 12'], ['cos-upper', 'Mayús ≥ 1'], ['cos-lower', 'Minús ≥ 1'],
+                ['cos-num', 'Núm ≥ 1'], ['cos-sym', 'Símb ≥ 1'], ['cos-ctx', 'Sin ES/UNAM']
+            ].forEach(([id, label]) => {
+                const el = document.getElementById(id);
+                el.className = 'px-2 py-1 rounded bg-slate-800/70 text-slate-400 border border-slate-700/80';
+                el.textContent = `○ ${label}`;
+            });
+            document.getElementById('zmprovTerminal').textContent = '# Esperando contraseña para generar directivas zmprov...';
+        }
+
+        /* =========================================================================
+           7. UTILIDADES, PESTAÑAS BITWARDEN Y COPIADO AL PORTAPAPELES
+           ========================================================================= */
+        function toggleCompareSection() {
+            const body = document.getElementById('compareBody');
+            const chevron = document.getElementById('compareChevron');
+            const btn = document.getElementById('toggleCompareBtn');
+            const isHidden = body.classList.toggle('hidden');
+            chevron.classList.toggle('rotate-180', isHidden);
+            btn.setAttribute('aria-expanded', String(!isHidden));
+        }
+
+        function switchCompareTab(tab) {
+            const tabTrad = document.getElementById('tabTraditional');
+            const tabPass = document.getElementById('tabPassphrase');
+            const panelTrad = document.getElementById('panelTraditional');
+            const panelPass = document.getElementById('panelPassphrase');
+
+            if (tab === 'traditional') {
+                tabTrad.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all bg-white text-unam-navy shadow-sm';
+                tabPass.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900';
+                panelTrad.classList.remove('hidden');
+                panelPass.classList.add('hidden');
+            } else {
+                tabPass.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all bg-white text-unam-navy shadow-sm';
+                tabTrad.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900';
+                panelPass.classList.remove('hidden');
+                panelTrad.classList.add('hidden');
+            }
+        }
+
+        function copyZmprovCommands() {
+            const text = document.getElementById('zmprovTerminal').textContent;
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast('Comandos zmprov copiados al portapapeles');
+            } catch (err) {
+                showToast('No se pudo copiar automáticamente');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMessage').textContent = msg;
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.add('hidden'), 2600);
+        }
+
+        function formatGuesses(num) {
+            if (!isFinite(num)) return '> 10²⁴';
+            if (num < 10000) return Math.round(num).toLocaleString('es-MX');
+            return num.toExponential(1).replace('e+', ' × 10^');
+        }
+
+        function capitalizeFirst(str) {
+            if (!str) return '—';
+            return str.charAt(0).toUpperCase() + str.slice(1);
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        /* =========================================================================
+           8. INICIALIZACIÓN AL CARGAR LA PÁGINA
+           ========================================================================= */
+        window.onload = function () {
+            const badge = document.getElementById('engineStatusBadge');
+            const dot = document.getElementById('engineStatusDot');
+            const text = document.getElementById('engineStatusText');
+
+            if (typeof window.zxcvbn === 'function') {
+                usingZxcvbn = true;
+                badge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 shrink-0';
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                text.textContent = 'Motor zxcvbn (CDN)';
+            } else {
+                usingZxcvbn = false;
+                badge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/40 shrink-0';
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                text.textContent = 'Modo Respaldo Offline';
+            }
+
+            renderDictionaryChips();
+            resetDashboard();
+        };
+    </script>
+</body>
+</html>
